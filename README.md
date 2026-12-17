@@ -14,11 +14,12 @@
 
 ```
 ├── index.html            # 頁面結構（三個分頁 + 兩個對話框）
+├── database.rules.json   # Firebase Realtime Database 安全規則
 ├── css/style.css         # 全域樣式（字型、捲軸、分頁樣式）
 └── js/
     ├── tailwind.config.js # Tailwind CDN 主題色設定
-    ├── config.js          # 成員、密碼、選單選項、住宿項目、範例資料
-    ├── store.js           # 應用程式狀態與 localStorage 讀寫
+    ├── config.js          # 成員、密碼、雲端同步設定、選單選項、住宿項目、範例資料
+    ├── store.js           # 應用程式狀態、本機快取與 Firebase 即時同步
     ├── utils.js           # 共用工具（格式化、徽章、Toast、剪貼簿…）
     ├── auth.js            # 密碼視窗與解鎖狀態
     ├── overview.js        # 行程與住宿總覽頁
@@ -30,6 +31,23 @@
 - 按鈕以 `data-action` 屬性宣告行為，由 `main.js` 統一以事件委派處理。
 - 下拉選單以 `data-options` 屬性宣告選項來源，選項定義於 `config.js`。
 - 房間分配以 `data-members="id1,id2"` 宣告，自動渲染成員徽章。
+
+## 多裝置／多人同步設定（Firebase）
+
+未設定時為「本機模式」，資料只存在各自的瀏覽器。依下列步驟設定後，所有成員開啟同一個網址就會即時看到彼此的記帳（頁首會顯示 🟢 雲端即時同步中）。
+
+1. 到 [Firebase Console](https://console.firebase.google.com/) 建立專案（可關閉 Google Analytics）。
+2. 左側選單「建構 → Realtime Database」→「建立資料庫」，位置選 **Singapore (asia-southeast1)**，先選「以鎖定模式啟動」。
+3. 進入資料庫的「規則」分頁，貼上 [database.rules.json](database.rules.json) 的內容並「發布」。
+4. 專案設定（齒輪）→「一般」→「你的應用程式」→ 新增 **網頁應用程式 (</>)**，複製畫面上的 `firebaseConfig`。
+5. 貼到 [js/config.js](js/config.js) 的 `FIREBASE_CONFIG`（取代 `null`），確認有 `databaseURL` 欄位後 commit 並推送到 GitHub Pages。
+
+說明：
+
+- 雲端資料庫為空時，第一位開啟網頁的人會以自己瀏覽器中的資料初始化雲端；之後所有人都以雲端為準。
+- 每筆消費以 id 為單位寫入，多人同時新增或編輯不同項目不會互相覆蓋；同一筆被兩人同時編輯時以最後儲存者為準。
+- 雲端資料也會快取在本機，開啟時先顯示快取再更新。短暫斷線時的修改會在恢復連線後送出，但若斷線期間重新整理頁面，未送出的修改會遺失。
+- 安全規則只開放 `trips/alishan-2026` 路徑並檢查資料格式，且於 **2027/3/31** 後自動停止讀寫；要延長請修改規則中的時間戳記。
 
 ## 本機開發
 
@@ -43,5 +61,5 @@ python -m http.server 8000
 
 ## 注意事項
 
-- 資料儲存在各自瀏覽器的 **localStorage**，不會在不同裝置／成員之間同步。
-- 密碼驗證為純前端實作，僅用於避免誤改，並非安全機制（原始碼中可見）。
+- 未設定 Firebase 時，資料只儲存在各自瀏覽器的 **localStorage**，不會同步。
+- 密碼驗證為純前端實作，僅用於避免誤改，並非安全機制（原始碼中可見）。啟用雲端同步後，任何知道網址的人都能讀寫這份帳本，請勿存放敏感資料。

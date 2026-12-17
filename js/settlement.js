@@ -1,6 +1,6 @@
 // ==================== 獨立分錢與結算 ====================
 import { MEMBERS } from './config.js';
-import { state, save, newId } from './store.js';
+import { state, commit, putRecord, removeRecord, newId } from './store.js';
 import { requireUnlock, updateLockUI } from './auth.js';
 import { $, getMember, formatMoney, escapeHtml, memberBadge, round2, showToast, copyText } from './utils.js';
 
@@ -232,27 +232,21 @@ export function handleAddDirectAdvance(e) {
   if (payerId === borrowerId) return showToast('墊付人與被墊付人不能是同一人！', 'error');
   if (!(amount > 0) || !note) return showToast('請輸入正確金額與項目說明！', 'error');
 
-  state.directAdvances.unshift({ id: newId('dir'), payerId, borrowerId, amount, note });
-  save('directAdvances');
+  putRecord('directAdvances', { id: newId('dir'), payerId, borrowerId, amount, note });
   $('dir-amount').value = '';
   $('dir-note').value = '';
-  renderSettlementPage();
   showToast('已加入獨立墊付算式並完成即時對沖！');
 }
 
 export function deleteDirectAdvance(id) {
   if (!requireUnlock('settlement')) return;
-  state.directAdvances = state.directAdvances.filter((d) => d.id !== id);
-  save('directAdvances');
-  renderSettlementPage();
+  removeRecord('directAdvances', id);
   showToast('已移除該筆獨立墊付算式', 'warning');
 }
 
 export function toggleTransferSettled(key) {
   if (!requireUnlock('settlement')) return renderSettlementPage(); // 還原勾選狀態
-  state.settledTransfers[key] = !state.settledTransfers[key];
-  save('settledTransfers');
-  renderSettlementPage();
+  commit({ [`settledTransfers/${key}`]: state.settledTransfers[key] ? null : true });
 }
 
 export async function copySettlementSummary() {

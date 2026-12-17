@@ -1,6 +1,6 @@
 // ==================== 每日記帳：新增 / 列表 / 編輯 / 刪除 ====================
 import { MEMBERS } from './config.js';
-import { state, save, newId } from './store.js';
+import { state, putRecord, removeRecord, newId } from './store.js';
 import { requireUnlock } from './auth.js';
 import {
   $, getMember, formatMoney, escapeHtml, memberBadge, categoryBadge, methodBadge,
@@ -58,7 +58,7 @@ export function handleAddExpense(e) {
   if (!title || !(amount > 0)) return showToast('請輸入有效的項目名稱與金額！', 'error');
   if (participants.length === 0) return showToast('請至少勾選 1 位分攤對象！', 'error');
 
-  state.expenses.unshift({
+  putRecord('expenses', {
     id: newId('exp'),
     day: $('exp-day').value,
     category: $('exp-category').value,
@@ -68,12 +68,10 @@ export function handleAddExpense(e) {
     method: $('exp-method').value,
     participants,
   });
-  save('expenses');
 
   $('exp-title').value = '';
   $('exp-amount').value = '';
   toggleParticipants('add-participant', true);
-  renderExpensesList();
   showToast(`已新增「${title}」(NT$ ${formatMoney(amount)})`);
 }
 
@@ -191,21 +189,22 @@ export function saveEditedExpense(e) {
   e.preventDefault();
   if (!state.unlocked.admin) return;
 
-  const idx = state.expenses.findIndex((item) => item.id === $('edit-id').value);
-  if (idx === -1) return;
+  const original = state.expenses.find((item) => item.id === $('edit-id').value);
+  if (!original) {
+    closeEditModal();
+    return showToast('這筆紀錄已被其他人刪除', 'error');
+  }
 
   const participants = checkedValues('edit-participant');
   if (participants.length === 0) return showToast('請至少勾選 1 位分攤對象！', 'error');
 
-  const updated = { ...state.expenses[idx], participants };
+  const updated = { ...original, participants };
   Object.entries(EDIT_FIELDS).forEach(([key, elId]) => (updated[key] = $(elId).value));
   updated.title = updated.title.trim();
   updated.amount = parseFloat(updated.amount);
-  state.expenses[idx] = updated;
 
-  save('expenses');
+  putRecord('expenses', updated);
   closeEditModal();
-  renderExpensesList();
   showToast('消費紀錄已成功更新！');
 }
 
@@ -213,8 +212,6 @@ export function deleteExpense(id) {
   if (!requireUnlock('admin')) return;
   const target = state.expenses.find((e) => e.id === id);
   if (!target) return;
-  state.expenses = state.expenses.filter((e) => e.id !== id);
-  save('expenses');
-  renderExpensesList();
+  removeRecord('expenses', id);
   showToast(`已刪除「${target.title}」`, 'warning');
 }

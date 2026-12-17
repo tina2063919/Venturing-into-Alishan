@@ -1,0 +1,27 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "trips": {
+      "alishan-2026": {
+        ".read": "now < 1806508799000",
+        ".write": "now < 1806508799000",
+        "expenses": {
+          "$id": {
+            ".validate": "newData.hasChildren(['id', 'day', 'category', 'title', 'amount', 'payerId', 'method', 'participants']) && newData.child('id').val() === $id && newData.child('amount').isNumber() && newData.child('title').isString() && newData.child('title').val().length <= 200"
+          }
+        },
+        "directAdvances": {
+          "$id": {
+            ".validate": "newData.hasChildren(['id', 'payerId', 'borrowerId', 'amount', 'note']) && newData.child('id').val() === $id && newData.child('amount').isNumber() && newData.child('note').isString() && newData.child('note').val().length <= 200"
+          }
+        },
+        "settledTransfers": {
+          "$key": { ".validate": "newData.isBoolean()" }
+        },
+        "accomImported": { ".validate": "newData.isBoolean()" },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}

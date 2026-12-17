@@ -1,6 +1,6 @@
 // ==================== 行程與住宿總覽 ====================
 import { MEMBERS, ALL_MEMBER_IDS, ACCOMMODATION_ITEMS } from './config.js';
-import { state, save, newId } from './store.js';
+import { state, commit, newId } from './store.js';
 import { $, memberBadge, formatMoney, showToast } from './utils.js';
 
 export function renderHeaderMembers() {
@@ -30,19 +30,20 @@ export function importAccommodationExpenses() {
   const payerId = $('accom-payer-select').value;
   const method = $('accom-method-select').value;
 
-  const items = ACCOMMODATION_ITEMS.map((item) => ({
+  const now = Date.now();
+  const items = ACCOMMODATION_ITEMS.map((item, i) => ({
     ...item,
     id: newId('exp-accom'),
+    createdAt: now - i, // 保持清單中的原始順序
     payerId,
     method,
     participants: [...ALL_MEMBER_IDS],
   }));
   const total = items.reduce((sum, item) => sum + item.amount, 0);
 
-  state.expenses = [...items, ...state.expenses];
-  state.accomImported = true;
-  save('expenses');
-  save('accomImported');
-  updateAccomImportButton();
+  commit({
+    ...Object.fromEntries(items.map((item) => [`expenses/${item.id}`, item])),
+    accomImported: true,
+  });
   showToast(`已成功將 ${items.length} 筆住宿與烤肉費用（共 NT$ ${formatMoney(total)}）匯入每日記帳！`);
 }

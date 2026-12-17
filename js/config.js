@@ -26,6 +26,23 @@ export const STORAGE_KEYS = {
   accomImported: 'alishan_2026_accom_imported_v1',
 };
 
+// ==================== 雲端同步（Firebase Realtime Database） ====================
+// 設為 null 時為本機模式：資料只存在各自的瀏覽器。
+// 填入 Firebase 專案的網頁設定後，所有裝置／成員會即時共用同一份資料（設定方式見 README）。
+// 這組設定本來就會公開在網頁中，並非密碼；存取權限由 database.rules.json 控管。
+export const FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyA6HY_yt-eMpauY1PXoUZ-pWzkb7NDJmEA',
+  authDomain: 'venturing-into-alishan.firebaseapp.com',
+  databaseURL: 'https://venturing-into-alishan-default-rtdb.asia-southeast1.firebasedatabase.app',
+  projectId: 'venturing-into-alishan',
+  storageBucket: 'venturing-into-alishan.firebasestorage.app',
+  messagingSenderId: '305066295743',
+  appId: '1:305066295743:web:32edd950ad8435b91be10a',
+};
+
+// 資料在雲端資料庫中的路徑（需與 database.rules.json 一致）
+export const SYNC_PATH = 'trips/alishan-2026';
+
 // 下拉選單選項：[value, label]
 export const OPTIONS = {
   days: [

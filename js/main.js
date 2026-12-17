@@ -1,7 +1,7 @@
 // ==================== 進入點：初始化、分頁切換、事件綁定 ====================
 import { MEMBERS, OPTIONS } from './config.js';
-import { loadState } from './store.js';
-import { $, show, fillSelect } from './utils.js';
+import { state, loadState, startSync } from './store.js';
+import { $, show, fillSelect, showToast } from './utils.js';
 import { openPasswordModal, closePasswordModal, handlePasswordSubmit, setUnlocked, updateLockUI } from './auth.js';
 import { renderHeaderMembers, renderRoomAssignments, updateAccomImportButton, importAccommodationExpenses } from './overview.js';
 import {
@@ -32,6 +32,21 @@ function switchTab(tab, { scroll = true } = {}) {
   if (tab === 'expenses') renderExpensesList();
   if (tab === 'settlement') renderSettlementPage();
   if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+const SYNC_LABELS = {
+  local:      ['💾', '本機模式（未同步）', 'bg-white/10 text-emerald-100'],
+  connecting: ['⏳', '連線雲端中…', 'bg-white/10 text-emerald-100'],
+  online:     ['🟢', '雲端即時同步中', 'bg-emerald-500/25 text-emerald-50'],
+  offline:    ['🟠', '離線中，恢復連線後自動同步', 'bg-amber-500/30 text-amber-50'],
+  error:      ['⚠️', '雲端連線失敗，資料僅存本機', 'bg-rose-500/30 text-rose-50'],
+};
+
+function renderSyncStatus() {
+  const [icon, label, cls] = SYNC_LABELS[state.syncStatus];
+  const el = $('sync-status');
+  el.className = `inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${cls}`;
+  el.innerHTML = `<span>${icon}</span><span>${label}</span>`;
 }
 
 /** 以 data-options / data-all 屬性填入選單；成員選單用 data-options="members" */
@@ -88,6 +103,15 @@ function bindEvents() {
     renderExpensesList();
     renderSettlementPage();
   });
+
+  // 資料變動（自己或其他成員的修改）時重繪
+  document.addEventListener('data:change', () => {
+    renderExpensesList();
+    renderSettlementPage();
+    updateAccomImportButton();
+  });
+  document.addEventListener('sync:change', renderSyncStatus);
+  document.addEventListener('sync:error', () => showToast('雲端儲存失敗，請檢查網路或資料庫權限', 'error'));
 }
 
 function init() {
@@ -100,8 +124,10 @@ function init() {
   updateLockUI();
   renderExpensesList();
   renderSettlementPage();
+  renderSyncStatus();
   switchTab('overview', { scroll: false });
   bindEvents();
+  startSync();
 }
 
 init();
