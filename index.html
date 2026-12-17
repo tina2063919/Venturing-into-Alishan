@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>勇闖阿里山 12/24-12/26｜旅遊行程與分帳管理系統</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌲</text></svg>" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="js/tailwind.config.js"></script>
+
+  <!-- 共用元件樣式（由 Tailwind CDN 編譯 @apply） -->
+  <style type="text/tailwindcss">
+    @layer components {
+      .card        { @apply bg-white rounded-2xl shadow-sm border border-stone-200/80; }
+      .label       { @apply block text-xs font-semibold text-stone-600 mb-1; }
+      .field       { @apply w-full px-3 py-2.5 rounded-xl border border-stone-200 outline-none text-sm focus:ring-2 focus:ring-alishan-pine; }
+      .field-muted { @apply field bg-stone-50 focus:bg-white font-medium; }
+      .field-dir   { @apply w-full px-3 py-2 rounded-xl border border-stone-200 bg-white text-sm disabled:bg-stone-100 disabled:text-stone-400; }
+      .btn-primary { @apply rounded-xl bg-alishan-forest hover:bg-alishan-pine text-white font-semibold transition shadow-md; }
+      .btn-cancel  { @apply flex-1 py-2.5 rounded-xl border border-stone-200 text-stone-600 font-medium hover:bg-stone-50 transition; }
+      .modal       { @apply fixed inset-0 z-50 hidden items-center justify-center bg-black/50 backdrop-blur-sm p-4; }
+      .stat-icon   { @apply w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shrink-0; }
+      .room        { @apply p-3 rounded-xl bg-stone-50 border border-stone-200/70; }
+      .room-title  { @apply text-xs font-bold text-stone-600 mb-1.5; }
+      .chip        { @apply px-3 py-1 rounded-lg text-xs font-semibold border; }
+      .day-card ul { @apply text-xs text-stone-600 space-y-1.5 list-disc list-inside; }
+      .day-filter-btn { @apply px-3.5 py-2 rounded-xl text-xs font-bold transition; }
+      .nav-desktop { @apply px-5 py-2.5 rounded-xl font-semibold text-sm flex items-center gap-2 transition; }
+      .nav-mobile  { @apply flex flex-col items-center justify-center py-1.5 rounded-xl font-semibold text-[11px] transition; }
+      .th          { @apply py-3 px-3 text-right; }
+    }
+  </style>
+
+  <script type="module" src="js/main.js"></script>
+</head>
+<body class="min-h-screen flex flex-col pb-20 md:pb-8">
+
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ==================== 密碼驗證視窗 ==================== -->
+  <div id="password-modal" class="modal">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 border border-stone-200">
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-2.5">
+          <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center text-xl">🔐</div>
+          <div>
+            <h3 id="modal-title" class="font-bold text-lg text-stone-800">管理員權限驗證</h3>
+            <p id="modal-subtitle" class="text-xs text-stone-500">請輸入專屬密碼以解鎖編輯功能</p>
+          </div>
+        </div>
+        <button data-action="close-password" class="text-stone-400 hover:text-stone-600 p-1 rounded-lg">✕</button>
+      </div>
+      <form id="password-form" class="space-y-4">
+        <div>
+          <input type="password" id="password-input" placeholder="請輸入驗證密碼..." autocomplete="off" required
+                 class="field py-3 text-center tracking-widest text-lg" />
+          <p id="password-error" class="text-rose-600 text-xs mt-1.5 hidden text-center font-medium">密碼錯誤，請重新確認！</p>
+        </div>
+        <div class="flex gap-2">
+          <button type="button" data-action="close-password" class="btn-cancel">取消</button>
+          <button type="submit" class="btn-primary flex-1 py-2.5">確認解鎖</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== 編輯消費視窗 ==================== -->
+  <div id="edit-modal" class="modal overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 border border-stone-200 my-8">
+      <div class="flex items-center justify-between mb-4 pb-3 border-b border-stone-100">
+        <h3 class="font-bold text-lg text-alishan-forest flex items-center gap-2"><span>✏️</span> 編輯消費紀錄</h3>
+        <button data-action="close-edit" class="text-stone-400 hover:text-stone-600 p-1.5 rounded-lg">✕</button>
+      </div>
+      <form id="edit-expense-form" class="space-y-4">
+        <input type="hidden" id="edit-id" />
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="label">日期天數</label><select id="edit-day" data-options="days" class="field-muted"></select></div>
+          <div><label class="label">消費類別</label><select id="edit-category" data-options="categories" class="field-muted"></select></div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sm:col-span-2"><label class="label">消費項目名稱</label><input type="text" id="edit-title" required class="field" /></div>
+          <div><label class="label">金額 (NT$)</label><input type="number" id="edit-amount" min="1" step="any" required class="field font-semibold" /></div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="label">先墊付的人</label><select id="edit-payer" data-options="members" class="field-muted"></select></div>
+          <div><label class="label">付款方式</label><select id="edit-method" data-options="methods" class="field-muted"></select></div>
+        </div>
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label class="label mb-0">分攤對象（可複選）</label>
+            <div class="space-x-2 text-xs">
+              <button type="button" data-action="select-participants" data-name="edit-participant" data-checked="true" class="text-alishan-pine hover:underline font-medium">全選</button>
+              <span class="text-stone-300">|</span>
+              <button type="button" data-action="select-participants" data-name="edit-participant" data-checked="false" class="text-stone-500 hover:underline">清除</button>
+            </div>
+          </div>
+          <div id="edit-participants-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+        </div>
+        <div class="flex gap-2 pt-3 border-t border-stone-100">
+          <button type="button" data-action="close-edit" class="btn-cancel">取消</button>
+          <button type="submit" class="btn-primary flex-1 py-2.5">儲存修改</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== 頁首 ==================== -->
+  <header class="bg-gradient-to-r from-[#183127] via-[#244738] to-[#3A5A40] text-white shadow-lg relative overflow-hidden">
+    <svg class="absolute bottom-0 left-0 w-full h-16 opacity-15 pointer-events-none" viewBox="0 0 1440 120" preserveAspectRatio="none">
+      <path fill="#FFFFFF" d="M0,120 L0,80 L180,30 L360,90 L580,15 L820,85 L1080,25 L1290,75 L1440,40 L1440,120 Z"></path>
+    </svg>
+
+    <div class="max-w-6xl mx-auto px-4 py-6 sm:py-8 relative z-10">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-sm text-amber-200 text-xs font-semibold tracking-wider mb-2">
+            <span>🌲 12/24 – 12/26</span><span>•</span><span>📍 嘉義 · 阿里山</span>
+          </div>
+          <h1 class="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight flex items-center gap-2.5">
+            <span>勇闖阿里山</span>
+            <span class="text-xl sm:text-2xl font-normal text-emerald-200">旅遊行程與分帳本</span>
+          </h1>
+          <p class="text-emerald-100/85 text-xs sm:text-sm mt-1">日出雲海、檜木森呼吸、烤肉包棟與八人精準分帳管理</p>
+        </div>
+
+        <div class="bg-black/20 backdrop-blur-md rounded-2xl p-3 border border-white/10">
+          <div class="text-[11px] text-emerald-200/80 font-medium mb-2 flex items-center justify-between">
+            <span>同行夥伴（共 8 人）</span><span class="text-amber-200/90">各自專屬色標</span>
+          </div>
+          <div id="header-members-bar" class="flex flex-wrap gap-1.5"></div>
+        </div>
+      </div>
+
+      <nav class="hidden md:flex items-center gap-2 mt-6 pt-4 border-t border-white/15">
+        <button data-action="switch-tab" data-tab="overview" id="nav-desktop-overview" class="nav-desktop"><span>🏔️</span> 行程與住宿總覽</button>
+        <button data-action="switch-tab" data-tab="expenses" id="nav-desktop-expenses" class="nav-desktop"><span>🧾</span> 每日記帳明細 (Day 1~3)</button>
+        <button data-action="switch-tab" data-tab="settlement" id="nav-desktop-settlement" class="nav-desktop"><span>⚖️</span> 獨立分錢與結算頁面</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-6">
+
+    <!-- ==================== 頁面 A：行程與住宿總覽 ==================== -->
+    <section id="page-overview" class="space-y-6">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="card p-5 flex items-center gap-4">
+          <div class="stat-icon bg-emerald-50 text-emerald-700">🗓️</div>
+          <div>
+            <div class="text-xs text-stone-500 font-medium">旅程日期</div>
+            <div class="text-lg font-bold text-stone-800">12/24 (四) – 12/26 (六)</div>
+            <div class="text-xs text-emerald-700 font-medium mt-0.5">三天兩夜 · 阿里山 & 嘉義</div>
+          </div>
+        </div>
+        <div class="card p-5 flex items-center gap-4">
+          <div class="stat-icon bg-amber-50 text-amber-700">🏡</div>
+          <div>
+            <div class="text-xs text-stone-500 font-medium">兩晚住宿＋烤肉總計</div>
+            <div class="text-lg font-bold text-stone-800">NT$ 19,585</div>
+            <div class="text-xs text-amber-700 font-medium mt-0.5">6,000 + 3,400 + 10,185</div>
+          </div>
+        </div>
+        <div class="card p-5 flex items-center gap-4">
+          <div class="stat-icon bg-rose-50 text-rose-700">💰</div>
+          <div>
+            <div class="text-xs text-stone-500 font-medium">住宿平均每人分攤</div>
+            <div class="text-lg font-bold text-rose-700">NT$ 2,448.12</div>
+            <div class="text-xs text-stone-500 mt-0.5">19,585 ÷ 8 人均分</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 住宿卡片：房間分配以 data-members 宣告 -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="card overflow-hidden flex flex-col">
+          <div class="bg-gradient-to-r from-alishan-forest to-alishan-pine px-5 py-4 text-white flex items-center justify-between">
+            <div>
+              <span class="text-xs font-semibold uppercase tracking-wider text-amber-200">Day 1 住宿 · 12/24</span>
+              <h2 class="text-xl font-bold mt-0.5">🏡 華納茵厝</h2>
+            </div>
+            <div class="text-right">
+              <div class="text-xs text-emerald-100">小計金額</div>
+              <div class="text-lg font-extrabold text-amber-200">NT$ 9,400</div>
+            </div>
+          </div>
+          <div class="p-5 space-y-4 flex-1 flex flex-col justify-between">
+            <div class="space-y-3">
+              <div class="flex flex-wrap gap-2">
+                <span class="chip bg-emerald-50 text-emerald-800 border-emerald-200">🛏️ 四人房 × 2（共 NT$ 6,000）</span>
+                <span class="chip bg-orange-50 text-orange-800 border-orange-200">🍖 加購烤肉 × 8（共 NT$ 3,400）</span>
+                <span class="chip bg-amber-50 text-amber-800 border-amber-200">☕ 咖啡豆活動待確認</span>
+              </div>
+              <div class="pt-2 space-y-2.5">
+                <div class="room p-3.5">
+                  <div class="room-title mb-2 flex justify-between"><span>🔑 房 A（四人房）</span><span class="text-stone-400 font-normal">4 位入住</span></div>
+                  <div class="flex flex-wrap gap-1.5" data-members="rose,eleven,cat,moli"></div>
+                </div>
+                <div class="room p-3.5">
+                  <div class="room-title mb-2 flex justify-between"><span>🔑 房 B（四人房）</span><span class="text-stone-400 font-normal">4 位入住</span></div>
+                  <div class="flex flex-wrap gap-1.5" data-members="ka,amber,kang,yue" data-alias></div>
+                </div>
+              </div>
+            </div>
+            <div class="pt-3 border-t border-stone-100 text-xs text-stone-500 flex items-center justify-between">
+              <span>房費 NT$ 6,000 + 烤肉 NT$ 3,400</span>
+              <span class="font-semibold text-stone-700">每人 NT$ 1,175</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card overflow-hidden flex flex-col">
+          <div class="bg-gradient-to-r from-[#7C4D25] to-[#A46834] px-5 py-4 text-white flex items-center justify-between">
+            <div>
+              <span class="text-xs font-semibold uppercase tracking-wider text-amber-200">Day 2 住宿 · 12/25</span>
+              <h2 class="text-xl font-bold mt-0.5">🏠 嘉義包棟：美式鄉村宅</h2>
+            </div>
+            <div class="text-right">
+              <div class="text-xs text-amber-100">小計金額</div>
+              <div class="text-lg font-extrabold text-amber-200">NT$ 10,185</div>
+            </div>
+          </div>
+          <div class="p-5 space-y-4 flex-1 flex flex-col justify-between">
+            <div class="space-y-3">
+              <div class="flex flex-wrap gap-2">
+                <span class="chip bg-amber-50 text-amber-900 border-amber-200">🛏️ 雙人房 × 4（共 NT$ 10,185）</span>
+                <span class="chip bg-rose-50 text-rose-700 border-rose-200">⚠️ 有一間是兩張單人床，CD房自行協商</span>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                <div class="room"><div class="room-title">🔑 房 A（雙人房）</div><div class="flex flex-wrap gap-1.5" data-members="rose,eleven"></div></div>
+                <div class="room"><div class="room-title">🔑 房 B（雙人房）</div><div class="flex flex-wrap gap-1.5" data-members="cat,moli"></div></div>
+                <div class="room bg-amber-50/50 border-amber-200/70"><div class="room-title text-amber-900">🔑 房 C（雙人/兩單協商）</div><div class="flex flex-wrap gap-1.5" data-members="yue,kang"></div></div>
+                <div class="room bg-amber-50/50 border-amber-200/70"><div class="room-title text-amber-900">🔑 房 D（雙人/兩單協商）</div><div class="flex flex-wrap gap-1.5" data-members="ka,amber" data-alias></div></div>
+              </div>
+            </div>
+            <div class="pt-3 border-t border-stone-100 text-xs text-stone-500 flex items-center justify-between">
+              <span>包棟總計 NT$ 10,185 ÷ 8 人</span>
+              <span class="font-semibold text-stone-700">每人 NT$ 1,273.12</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 住宿費一鍵匯入 -->
+      <div class="bg-gradient-to-r from-amber-50 to-orange-50 rounded-2xl p-5 border border-amber-200/90 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div class="space-y-1">
+          <h3 class="font-bold text-stone-800 text-base flex items-center gap-2"><span class="text-lg">🧮</span> 住宿費用試算摘要與一鍵匯入分帳</h3>
+          <p class="text-xs sm:text-sm text-stone-600">
+            總計：<span class="font-bold text-stone-800">6,000 + 3,400 + 10,185 = NT$ 19,585</span> ｜
+            平均每人：<span class="font-bold text-rose-700">19,585 ÷ 8 = NT$ 2,448.12</span>
+          </p>
+          <p class="text-xs text-stone-500">
+            點擊右側可選擇是誰先墊付住宿費，系統將自動把「華納茵厝(6,000)」、「加購烤肉(3,400)」、「嘉義包棟美式鄉村宅(10,185)」匯入每日記帳明細中！
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 w-full md:w-auto shrink-0">
+          <select id="accom-payer-select" data-options="members" class="px-3 py-2.5 rounded-xl border border-amber-300 bg-white text-sm font-medium text-stone-700 focus:outline-none focus:ring-2 focus:ring-amber-500"></select>
+          <select id="accom-method-select" data-options="methods" data-default="線上付款" class="px-3 py-2.5 rounded-xl border border-amber-300 bg-white text-sm font-medium text-stone-700 focus:outline-none focus:ring-2 focus:ring-amber-500"></select>
+          <button data-action="import-accom" id="btn-import-accom" class="btn-primary bg-alishan-forest hover:bg-alishan-pine px-4 py-2.5 text-sm shadow-sm flex items-center gap-1.5">
+            <span>📥</span> 匯入住宿費至記帳
+          </button>
+        </div>
+      </div>
+
+      <!-- 三日行程 -->
+      <div class="card p-5 sm:p-6">
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="font-bold text-lg text-stone-800 flex items-center gap-2"><span>🗺️</span> 勇闖阿里山三日行程備忘錄</h3>
+          <span class="text-xs text-stone-400">可搭配記帳分類紀錄</span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="day-card p-4 rounded-xl bg-emerald-50/50 border border-emerald-100">
+            <div class="font-bold text-emerald-900 text-sm mb-1.5 flex items-center justify-between">
+              <span>Day 1｜12/24 (四)</span><span class="text-xs px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">出發 & 烤肉夜</span>
+            </div>
+            <ul>
+              <li>集合出發前往嘉義 / 阿里山</li>
+              <li>午餐 & 沿途補給採買</li>
+              <li>入住「華納茵厝」（四人房×2）</li>
+              <li>咖啡豆活動（待確認）</li>
+              <li>晚餐：加購烤肉派對（8人份）</li>
+            </ul>
+          </div>
+          <div class="day-card p-4 rounded-xl bg-amber-50/50 border border-amber-100">
+            <div class="font-bold text-amber-900 text-sm mb-1.5 flex items-center justify-between">
+              <span>Day 2｜12/25 (五)</span><span class="text-xs px-2 py-0.5 rounded bg-amber-100 text-amber-800">森林遊樂 & 包棟</span>
+            </div>
+            <ul>
+              <li>阿里山森林遊樂區 / 步道漫遊</li>
+              <li>奮起湖老街美食 / 伴手禮購物</li>
+              <li>下山前往嘉義市區</li>
+              <li>入住「嘉義包棟：美式鄉村宅」</li>
+              <li>聖誕夜包棟聚餐同樂</li>
+            </ul>
+          </div>
+          <div class="day-card p-4 rounded-xl bg-rose-50/50 border border-rose-100">
+            <div class="font-bold text-rose-900 text-sm mb-1.5 flex items-center justify-between">
+              <span>Day 3｜12/26 (六)</span><span class="text-xs px-2 py-0.5 rounded bg-rose-100 text-rose-800">嘉義美食 & 賦歸</span>
+            </div>
+            <ul>
+              <li>美式鄉村宅悠閒退房</li>
+              <li>嘉義市區火雞肉飯 / 咖啡廳</li>
+              <li>伴手禮採買與交通油資結算</li>
+              <li>平安賦歸 & 開啟結算頁面分帳</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 頁面 B：每日記帳明細 ==================== -->
+    <section id="page-expenses" class="hidden space-y-6">
+      <!-- 權限狀態 -->
+      <div class="card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div id="admin-status-icon"></div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-sm text-stone-800">記帳權限狀態：</span>
+              <span id="admin-status-badge"></span>
+            </div>
+            <p class="text-xs text-stone-500 mt-0.5">每位夥伴皆可自由新增消費紀錄；為避免誤改，二次編輯或刪除需由茉莉或 Rose 輸入管理密碼解鎖。</p>
+          </div>
+        </div>
+        <div class="shrink-0">
+          <button id="btn-admin-unlock" data-action="unlock-admin" class="w-full sm:w-auto px-4 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold text-xs flex items-center justify-center gap-1.5 transition">
+            <span>🔑</span> 茉莉 / Rose 管理員解鎖
+          </button>
+          <button id="btn-admin-lock" data-action="lock-admin" class="hidden w-full sm:w-auto px-4 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold text-xs flex items-center justify-center gap-1.5 transition">
+            <span>🔓</span> 已解鎖修改權限（點擊鎖定）
+          </button>
+        </div>
+      </div>
+
+      <!-- 新增消費 -->
+      <div class="card p-5 sm:p-6">
+        <h2 class="font-bold text-lg text-alishan-forest mb-4 flex items-center gap-2"><span>➕</span> 新增消費記帳（全員開放輸入）</h2>
+        <form id="add-expense-form" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div><label class="label">日期天數</label><select id="exp-day" data-options="days" class="field-muted"></select></div>
+            <div><label class="label">消費類別</label><select id="exp-category" data-options="categories" class="field-muted"></select></div>
+            <div><label class="label">先墊付的人（付款人）</label><select id="exp-payer" data-options="members" class="field-muted"></select></div>
+            <div><label class="label">付款方式</label><select id="exp-method" data-options="methods" class="field-muted"></select></div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="sm:col-span-2">
+              <label class="label">項目名稱 / 備註</label>
+              <input type="text" id="exp-title" placeholder="例如：奮起湖便當、高鐵/油資、全聯烤肉食材..." required class="field" />
+            </div>
+            <div>
+              <label class="label">總金額 (NT$)</label>
+              <input type="number" id="exp-amount" min="1" step="any" placeholder="輸入金額" required class="field font-bold text-stone-800" />
+            </div>
+          </div>
+          <div class="bg-stone-50/80 p-3.5 rounded-xl border border-stone-200/70">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <label class="text-xs font-bold text-stone-700 flex items-center gap-1.5">
+                <span>👥 分攤對象</span>
+                <span id="add-split-preview" class="text-alishan-pine font-normal">(預設全選 8 人平分)</span>
+              </label>
+              <div class="space-x-2 text-xs">
+                <button type="button" data-action="select-participants" data-name="add-participant" data-checked="true" class="px-2 py-0.5 rounded bg-white border border-stone-200 text-alishan-pine hover:bg-emerald-50 font-medium">全選 8 人</button>
+                <button type="button" data-action="select-participants" data-name="add-participant" data-checked="false" class="px-2 py-0.5 rounded bg-white border border-stone-200 text-stone-500 hover:bg-stone-100">取消全選</button>
+              </div>
+            </div>
+            <div id="add-participants-grid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2"></div>
+          </div>
+          <div class="flex justify-end">
+            <button type="submit" class="btn-primary w-full sm:w-auto px-6 py-3 font-bold text-sm flex items-center justify-center gap-2"><span>💾</span> 新增這筆花費</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- 篩選與列表 -->
+      <div class="card p-5 space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button data-action="day-filter" data-day="ALL" class="day-filter-btn bg-alishan-forest text-white">全部天數</button>
+            <button data-action="day-filter" data-day="Day 1" class="day-filter-btn bg-stone-100 text-stone-600 hover:bg-stone-200">Day 1 (12/24)</button>
+            <button data-action="day-filter" data-day="Day 2" class="day-filter-btn bg-stone-100 text-stone-600 hover:bg-stone-200">Day 2 (12/25)</button>
+            <button data-action="day-filter" data-day="Day 3" class="day-filter-btn bg-stone-100 text-stone-600 hover:bg-stone-200">Day 3 (12/26)</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="filter-category" data-options="categories" data-all="所有類別" class="px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-xs font-semibold text-stone-700 outline-none"></select>
+            <select id="filter-method" data-options="methods" data-all="所有付款方式" class="px-3 py-2 rounded-xl border border-stone-200 bg-stone-50 text-xs font-semibold text-stone-700 outline-none"></select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-stone-100">
+          <div class="p-3 rounded-xl bg-stone-50 border border-stone-200/60">
+            <div class="text-[11px] text-stone-500 font-medium">目前篩選總金額</div>
+            <div id="stat-filtered-total" class="text-base sm:text-lg font-black text-stone-800 mt-0.5">NT$ 0</div>
+          </div>
+          <div class="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200/60">
+            <div class="text-[11px] text-emerald-700 font-medium">💵 現金支付小計</div>
+            <div id="stat-cash-total" class="text-base sm:text-lg font-bold text-emerald-800 mt-0.5">NT$ 0</div>
+          </div>
+          <div class="p-3 rounded-xl bg-blue-50/60 border border-blue-200/60">
+            <div class="text-[11px] text-blue-700 font-medium">💳 刷卡支付小計</div>
+            <div id="stat-card-total" class="text-base sm:text-lg font-bold text-blue-800 mt-0.5">NT$ 0</div>
+          </div>
+          <div class="p-3 rounded-xl bg-purple-50/60 border border-purple-200/60">
+            <div class="text-[11px] text-purple-700 font-medium">📱 線上付款小計</div>
+            <div id="stat-online-total" class="text-base sm:text-lg font-bold text-purple-800 mt-0.5">NT$ 0</div>
+          </div>
+        </div>
+
+        <div id="expenses-list-container" class="space-y-3 pt-2"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 頁面 C：獨立分錢與結算 ==================== -->
+    <section id="page-settlement" class="hidden space-y-6">
+      <div class="bg-gradient-to-r from-stone-800 to-stone-900 text-white rounded-2xl p-5 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="flex items-start sm:items-center gap-3.5">
+          <div id="settle-lock-icon" class="stat-icon bg-white/10 text-amber-300">🔐</div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="font-bold text-lg">獨立分錢與最終結算中心</h2>
+              <span id="settle-status-badge"></span>
+            </div>
+            <p class="text-xs text-stone-300 mt-1">自動擷取【每日記帳明細】，並結合下方「獨立互墊對沖算式表格」進行最終債務簡化結算。修改算式或勾選結清需輸入分錢頁面密碼。</p>
+          </div>
+        </div>
+        <div class="shrink-0">
+          <button id="btn-settle-unlock" data-action="unlock-settlement" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-900 font-bold text-xs shadow transition flex items-center justify-center gap-1.5">
+            <span>🔑</span> 輸入密碼解鎖分錢編輯
+          </button>
+          <button id="btn-settle-lock" data-action="lock-settlement" class="hidden w-full sm:w-auto px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white font-semibold text-xs transition flex items-center justify-center gap-1.5">
+            <span>🔓</span> 分錢編輯已解鎖（點擊鎖定）
+          </button>
+        </div>
+      </div>
+
+      <!-- 1. 記帳統計 -->
+      <div class="card p-5 sm:p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div>
+            <h3 class="font-bold text-lg text-stone-800 flex items-center gap-2"><span>📊</span> 1. 每日記帳明細擷取總覽（每人墊付 vs 應攤）</h3>
+            <p class="text-xs text-stone-500 mt-0.5">即時同步「每日記帳明細」頁面之所有消費紀錄，並依現金、刷卡、線上付款分類統計。</p>
+          </div>
+          <label class="inline-flex items-center gap-2 text-xs font-semibold text-stone-700 bg-stone-100 px-3 py-2 rounded-xl cursor-pointer">
+            <input type="checkbox" id="include-main-expenses" checked class="rounded text-alishan-forest focus:ring-alishan-pine" />
+            <span>計入每日記帳明細</span>
+          </label>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse min-w-[680px]">
+            <thead>
+              <tr class="border-b border-stone-200 text-xs font-bold text-stone-500 bg-stone-50/80">
+                <th class="py-3 px-3 rounded-tl-xl">成員</th>
+                <th class="th">💵 現金墊付</th>
+                <th class="th">💳 刷卡墊付</th>
+                <th class="th">📱 線上墊付</th>
+                <th class="th text-stone-700">總墊付金額</th>
+                <th class="th text-stone-700">總應攤費用</th>
+                <th class="th rounded-tr-xl">記帳淨收支</th>
+              </tr>
+            </thead>
+            <tbody id="ledger-summary-tbody" class="divide-y divide-stone-100 text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 2. 獨立墊付對沖 -->
+      <div class="card p-5 sm:p-6 space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 class="font-bold text-lg text-stone-800 flex items-center gap-2"><span>🔄</span> 2. 獨立墊付對沖運算表格（雙向互墊抵銷）</h3>
+            <p class="text-xs text-stone-500 mt-0.5">範例：茉莉買東西 Rose 先墊了 100，Rose 買東西茉莉先墊了 200 ➔ 系統自動對沖抵銷，算出淨額「Rose 需給茉莉 100 元」。</p>
+          </div>
+          <span id="direct-edit-hint"></span>
+        </div>
+
+        <form id="direct-advance-form" class="p-4 rounded-xl bg-stone-50 border border-stone-200/80">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+            <div><label class="label">誰先墊錢（債權人）</label><select id="dir-payer" data-options="members" class="settle-editable field-dir font-medium" disabled></select></div>
+            <div><label class="label">幫誰墊付（債務人）</label><select id="dir-borrower" data-options="members" data-default="rose" class="settle-editable field-dir font-medium" disabled></select></div>
+            <div><label class="label">墊付金額 (NT$)</label><input type="number" id="dir-amount" min="1" step="any" placeholder="例如：100" required class="settle-editable field-dir font-bold" disabled /></div>
+            <div><label class="label">項目說明</label><input type="text" id="dir-note" placeholder="例如：代買飲料、伴手禮" required class="settle-editable field-dir" disabled /></div>
+            <div>
+              <button type="submit" class="settle-editable w-full py-2 px-4 rounded-xl bg-alishan-forest hover:bg-alishan-pine text-white font-semibold text-sm transition disabled:bg-stone-300 disabled:cursor-not-allowed" disabled>➕ 加入算式</button>
+            </div>
+          </div>
+        </form>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="border border-stone-200 rounded-xl overflow-hidden flex flex-col">
+            <div class="bg-stone-100/80 px-4 py-2.5 text-xs font-bold text-stone-700 flex items-center justify-between">
+              <span>📝 獨立墊付原始算式明細</span><span id="direct-entries-count" class="text-stone-500">0 筆</span>
+            </div>
+            <div id="direct-entries-list" class="divide-y divide-stone-100 max-h-72 overflow-y-auto flex-1 bg-white"></div>
+          </div>
+          <div class="border border-emerald-200 rounded-xl overflow-hidden flex flex-col bg-emerald-50/20">
+            <div class="bg-emerald-100/70 px-4 py-2.5 text-xs font-bold text-emerald-900 flex items-center justify-between">
+              <span>⚡ 雙向對沖抵銷運算結果（一對一互抵）</span><span class="text-emerald-700">自動抵銷</span>
+            </div>
+            <div id="pairwise-offset-list" class="max-h-72 overflow-y-auto flex-1 p-3 space-y-2.5"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. 最終結算 -->
+      <div class="card p-5 sm:p-6 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 class="font-bold text-lg text-alishan-forest flex items-center gap-2"><span>🏁</span> 3. 最終合併結算轉帳建議（最少轉帳次數）</h3>
+            <p class="text-xs text-stone-500 mt-0.5">已綜合「每日記帳明細」與「獨立墊付對沖算式」，計算出每人最終應收／應付淨額，並自動產生最精簡的轉帳路徑。</p>
+          </div>
+          <button data-action="copy-summary" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-sm transition flex items-center justify-center gap-1.5 shrink-0">
+            <span>📋</span> 一鍵複製結算明細（貼至 LINE）
+          </button>
+        </div>
+        <div id="combined-net-grid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5 pt-1"></div>
+        <div class="pt-2">
+          <div class="text-xs font-bold text-stone-600 mb-2.5 flex items-center justify-between">
+            <span>💸 建議轉帳清單（解鎖分錢密碼可勾選「已結清」）</span>
+            <span id="transfer-count-label" class="text-stone-400"></span>
+          </div>
+          <div id="final-transfers-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== 手機版底部導覽 ==================== -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-md border-t border-stone-200 z-40 px-2 py-1.5 shadow-[0_-4px_12px_rgba(0,0,0,0.05)]">
+    <div class="grid grid-cols-3 gap-1">
+      <button data-action="switch-tab" data-tab="overview" id="nav-mobile-overview" class="nav-mobile"><span class="text-base mb-0.5">🏔️</span><span>行程住宿</span></button>
+      <button data-action="switch-tab" data-tab="expenses" id="nav-mobile-expenses" class="nav-mobile"><span class="text-base mb-0.5">🧾</span><span>每日記帳</span></button>
+      <button data-action="switch-tab" data-tab="settlement" id="nav-mobile-settlement" class="nav-mobile"><span class="text-base mb-0.5">⚖️</span><span>獨立分錢</span></button>
+    </div>
+  </nav>
+</body>
+</html>

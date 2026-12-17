@@ -1,0 +1,29 @@
+body {
+  background-color: #faf8f5;
+  color: #1f2937;
+  font-family: 'Noto Sans TC', sans-serif;
+}
+
+/* 細捲軸 */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #f3f4f6;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* 桌機版導覽：目前分頁 */
+.tab-active {
+  background: linear-gradient(135deg, #1e3a2f 0%, #2d5a47 100%);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(30, 58, 47, 0.25);
+}
